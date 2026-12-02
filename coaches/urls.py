@@ -4,7 +4,6 @@ from coaches.views import (
     CoachUserListView,
     CoachVideoReviewView,
     CoachFrameUpdateView,
-    CoachFrameCommentView,
 )
 
 urlpatterns = [
@@ -14,10 +13,5 @@ urlpatterns = [
         'coach/videos/<int:video_id>/frames/<int:frame_id>/',
         CoachFrameUpdateView.as_view(),
         name='coach-frame-update',
-    ),
-    path(
-        'coach/videos/<int:video_id>/frames/<int:frame_id>/comment/',
-        CoachFrameCommentView.as_view(),
-        name='coach-frame-comment',
     ),
 ]

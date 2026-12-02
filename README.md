@@ -298,9 +298,7 @@ Requires coach JWT (`role=COACH`). Videos are scoped to `coach_id` = logged-in c
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/coach/users/` | List students assigned to this coach | Bearer JWT (coach) |
 | `POST` | `/api/v1/coach/videos/<id>/review/` | `{ "action": "approve"\|"reject", "comment": "optional" }`. Emails the student when review is ready. | Bearer JWT (coach) |
-| `PATCH` | `/api/v1/coach/videos/<id>/frames/<frame_id>/` | Edit AI frame fields + `coaching_prescription` (only while PENDING) | Bearer JWT (coach) |
-| `PATCH` | `/api/v1/coach/videos/<id>/frames/<frame_id>/comment/` | Update per-frame `coaching_prescription` only (PENDING) | Bearer JWT (coach) |
-| `DELETE` | `/api/v1/coach/videos/<id>/frames/<frame_id>/comment/` | Clear per-frame `coaching_prescription` (frame stays; PENDING) | Bearer JWT (coach) |
+| `PATCH` | `/api/v1/coach/videos/<id>/frames/<frame_id>/` | **Only coach edit API** (PENDING only). Frame: `phase`, `visual_description`, `technical_evaluation`, `coaching_prescription`, `timestamp_seconds`, `ai_score`. Optional match-level on same call: `winner`, `summary`, `overall_score`. Clear a comment with `"coaching_prescription": ""`. | Bearer JWT (coach) |
 
 Each analysis includes top-level `match_analysis` (`event_type`, `match_duration`, `wrestlers`, `winner`, `finish`, `summary`) plus `frames[]` items: `timestamp` (`MM:SS`), `phase`, `visual_description`, `technical_evaluation` (blue/red), `coaching_prescription`, `coach_edited_at`, `screenshot_file`, `screenshot_url`.
 

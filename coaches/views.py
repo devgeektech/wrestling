@@ -12,7 +12,6 @@ from coaches.serializers import CoachStudentListSerializer
 from students.models import AnalysisMovement, WrestlingVideo
 from students.serializers import (
     AnalysisFrameSerializer,
-    CoachFrameCommentSerializer,
     CoachFrameUpdateSerializer,
     CoachWrestlingVideoSerializer,
     CoachVideoReviewSerializer,
@@ -123,15 +122,18 @@ class CoachFrameUpdateView(APIView):
         )
 
     @extend_schema(
-        summary="Edit AI frame + coaching_prescription",
+        summary="Edit AI frame + optional match fields",
         description=(
-            "Partial update while video is PENDING review. "
-            "Editable: phase, visual_description, technical_evaluation, "
-            "coaching_prescription, timestamp_seconds."
+            "Single coach edit endpoint while video is PENDING review. "
+            "Frame fields: phase, visual_description, technical_evaluation, "
+            "coaching_prescription, timestamp_seconds, ai_score. "
+            "Optional match-level (VideoAnalysis): winner, summary, overall_score "
+            "(updates match_analysis JSON + summary/overall_score columns). "
+            "This is the only coach frame/match edit endpoint."
         ),
         request=CoachFrameUpdateSerializer,
         responses={
-            200: OpenApiResponse(description="Frame updated"),
+            200: OpenApiResponse(description="Frame updated (and match fields if sent)"),
             400: OpenApiResponse(description="Validation or locked"),
             404: OpenApiResponse(description="Not found"),
         },
@@ -151,88 +153,15 @@ class CoachFrameUpdateView(APIView):
             return error_response("Validation failed", serializer.errors)
 
         frame = serializer.update(frame, serializer.validated_data)
-        return success_response(
-            "Frame updated",
-            AnalysisFrameSerializer(frame, context={'request': request}).data,
+        frame.refresh_from_db()
+        analysis = frame.analysis
+        analysis.refresh_from_db()
+        payload = AnalysisFrameSerializer(frame, context={'request': request}).data
+        # Echo match-level values so the client can confirm without an extra GET.
+        payload['winner'] = (analysis.match_analysis or {}).get('winner')
+        payload['summary'] = analysis.summary
+        payload['overall_score'] = (
+            str(analysis.overall_score) if analysis.overall_score is not None else None
         )
-
-
-class CoachFrameCommentView(APIView):
-    """Edit or clear per-frame coaching_prescription (does not delete the frame)."""
-
-    permission_classes = [IsCoach]
-
-    def get_frame(self, request, video_id, frame_id):
-        video = get_object_or_404(WrestlingVideo, id=video_id, coach=request.user)
-        return get_object_or_404(
-            AnalysisMovement.objects.select_related('analysis', 'analysis__video'),
-            id=frame_id,
-            analysis__video=video,
-        )
-
-    def _ensure_pending(self, video):
-        if video.coach_review_status != WrestlingVideo.CoachReviewStatus.PENDING:
-            return error_response(
-                "Coaching prescription can only be edited while the video is pending coach review.",
-                {"coach_review_status": video.coach_review_status},
-            )
-        return None
-
-    @extend_schema(
-        summary="Edit frame coaching_prescription",
-        description=(
-            "Body: `{ \"coaching_prescription\": \"...\" }`. "
-            "Only while coach_review_status=PENDING."
-        ),
-        request=CoachFrameCommentSerializer,
-        responses={
-            200: OpenApiResponse(description="Coaching prescription updated"),
-            400: OpenApiResponse(description="Validation or locked"),
-            404: OpenApiResponse(description="Not found"),
-        },
-        tags=["Coach API's"],
-    )
-    def patch(self, request, video_id, frame_id, *args, **kwargs):
-        frame = self.get_frame(request, video_id, frame_id)
-        locked = self._ensure_pending(frame.analysis.video)
-        if locked:
-            return locked
-
-        serializer = CoachFrameCommentSerializer(data=request.data)
-        if not serializer.is_valid():
-            return error_response("Validation failed", serializer.errors)
-
-        frame.ai_suggestion = serializer.validated_data['coaching_prescription']
-        frame.coach_edited_at = timezone.now()
-        frame.save(update_fields=['ai_suggestion', 'coach_edited_at'])
-        return success_response(
-            "Coaching prescription updated",
-            AnalysisFrameSerializer(frame, context={'request': request}).data,
-        )
-
-    @extend_schema(
-        summary="Clear frame coaching_prescription",
-        description=(
-            "Clears coaching_prescription on the frame (other AI fields remain). "
-            "Only while coach_review_status=PENDING."
-        ),
-        responses={
-            200: OpenApiResponse(description="Coaching prescription cleared"),
-            400: OpenApiResponse(description="Locked"),
-            404: OpenApiResponse(description="Not found"),
-        },
-        tags=["Coach API's"],
-    )
-    def delete(self, request, video_id, frame_id, *args, **kwargs):
-        frame = self.get_frame(request, video_id, frame_id)
-        locked = self._ensure_pending(frame.analysis.video)
-        if locked:
-            return locked
-
-        frame.ai_suggestion = ''
-        frame.coach_edited_at = timezone.now()
-        frame.save(update_fields=['ai_suggestion', 'coach_edited_at'])
-        return success_response(
-            "Coaching prescription cleared",
-            AnalysisFrameSerializer(frame, context={'request': request}).data,
-        )
+        payload['match_analysis'] = analysis.match_analysis or {}
+        return success_response("Frame updated", payload)

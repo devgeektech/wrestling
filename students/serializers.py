@@ -1,4 +1,7 @@
+from decimal import Decimal, InvalidOperation
+
 from django.conf import settings
+from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
 
@@ -80,13 +83,29 @@ class VideoAnalysisSerializer(serializers.ModelSerializer):
 
 
 class CoachFrameUpdateSerializer(serializers.Serializer):
-    """Partial update of AI frame fields + coaching_prescription."""
+    """
+    Single coach edit API for frame + optional match-level corrections.
+
+    Frame (AnalysisMovement): phase, visual_description, technical_evaluation,
+    coaching_prescription, timestamp_seconds, ai_score.
+
+    Match (VideoAnalysis, optional on same PATCH): winner, summary, overall_score.
+    """
 
     phase = serializers.CharField(required=False, allow_blank=True, max_length=255)
     visual_description = serializers.CharField(required=False, allow_blank=True)
     technical_evaluation = serializers.JSONField(required=False)
     coaching_prescription = serializers.CharField(required=False, allow_blank=True)
     timestamp_seconds = serializers.FloatField(required=False, min_value=0)
+    ai_score = serializers.DecimalField(
+        required=False, max_digits=5, decimal_places=2, allow_null=True
+    )
+    # Match-level (VideoAnalysis) — optional on this same endpoint
+    winner = serializers.CharField(required=False, allow_blank=True, allow_null=True, max_length=255)
+    summary = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    overall_score = serializers.DecimalField(
+        required=False, max_digits=5, decimal_places=2, allow_null=True
+    )
 
     def validate_technical_evaluation(self, value):
         if value is None:
@@ -95,28 +114,76 @@ class CoachFrameUpdateSerializer(serializers.Serializer):
             raise serializers.ValidationError("Must be an object.")
         return value
 
+    def validate_ai_score(self, value):
+        if value is None:
+            return None
+        try:
+            return Decimal(value).quantize(Decimal('0.01'))
+        except (InvalidOperation, TypeError, ValueError):
+            raise serializers.ValidationError("Must be a decimal score.")
+
+    def validate_overall_score(self, value):
+        if value is None:
+            return None
+        try:
+            return Decimal(value).quantize(Decimal('0.01'))
+        except (InvalidOperation, TypeError, ValueError):
+            raise serializers.ValidationError("Must be a decimal score.")
+
+    @transaction.atomic
     def update(self, instance, validated_data):
-        ai_fields = ('phase', 'visual_description', 'technical_evaluation', 'timestamp_seconds')
-        touched = False
-        for field in ai_fields:
-            if field in validated_data:
-                setattr(instance, field, validated_data[field])
-                touched = True
-                if field == 'phase':
-                    instance.movement_name = validated_data[field]
+        frame_keys = (
+            'phase',
+            'visual_description',
+            'technical_evaluation',
+            'timestamp_seconds',
+            'ai_score',
+        )
+        match_keys = ('winner', 'summary', 'overall_score')
+        frame_data = {k: validated_data[k] for k in frame_keys if k in validated_data}
         if 'coaching_prescription' in validated_data:
-            instance.ai_suggestion = validated_data['coaching_prescription']
-            touched = True
-        if touched:
+            frame_data['coaching_prescription'] = validated_data['coaching_prescription']
+        match_data = {k: validated_data[k] for k in match_keys if k in validated_data}
+
+        if not frame_data and not match_data:
+            raise serializers.ValidationError('Provide at least one editable field.')
+
+        touched_frame = False
+        for field in ('phase', 'visual_description', 'technical_evaluation', 'timestamp_seconds', 'ai_score'):
+            if field in frame_data:
+                setattr(instance, field, frame_data[field])
+                touched_frame = True
+                if field == 'phase':
+                    instance.movement_name = frame_data[field]
+        if 'coaching_prescription' in frame_data:
+            instance.ai_suggestion = frame_data['coaching_prescription']
+            touched_frame = True
+        if touched_frame:
             instance.coach_edited_at = timezone.now()
-        instance.save()
+            instance.save()
+
+        if match_data:
+            analysis = instance.analysis
+            analysis_update_fields = ['updated_at']
+            match_analysis = dict(analysis.match_analysis or {})
+
+            if 'winner' in match_data:
+                winner = match_data['winner']
+                match_analysis['winner'] = winner if winner not in ('', None) else None
+            if 'summary' in match_data:
+                summary = match_data['summary'] or ''
+                analysis.summary = summary
+                match_analysis['summary'] = summary
+                analysis_update_fields.append('summary')
+            if 'overall_score' in match_data:
+                analysis.overall_score = match_data['overall_score']
+                analysis_update_fields.append('overall_score')
+
+            analysis.match_analysis = match_analysis
+            analysis_update_fields.append('match_analysis')
+            analysis.save(update_fields=list(dict.fromkeys(analysis_update_fields)))
+
         return instance
-
-
-class CoachFrameCommentSerializer(serializers.Serializer):
-    """Create/update per-frame coaching_prescription only."""
-
-    coaching_prescription = serializers.CharField(required=True, allow_blank=True)
 
 
 class WrestlingVideoSerializer(serializers.ModelSerializer):

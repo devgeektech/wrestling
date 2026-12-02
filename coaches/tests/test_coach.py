@@ -219,6 +219,10 @@ class CoachVideoReviewTests(APITestCase):
         self.assertEqual(again.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_coach_can_edit_frame_and_comment(self, _mock_gemini, _mock_capture):
+        from decimal import Decimal
+
+        from students.models import AnalysisMovement, VideoAnalysis
+
         video_id = self._upload('Edit Frames')
         self._auth(self.coach)
         detail = self.client.get(reverse('video-detail', kwargs={'video_id': video_id}))
@@ -230,6 +234,14 @@ class CoachVideoReviewTests(APITestCase):
                 'phase': 'Edited Phase Name',
                 'coaching_prescription': 'Focus on level change next time.',
                 'visual_description': 'Updated description from coach.',
+                'technical_evaluation': {
+                    'wrestler_blue': {'faults': ['Head down'], 'correct_actions': [], 'correction': 'Chin up'},
+                    'wrestler_red': {'faults': [], 'correct_actions': ['Sprawl'], 'correction': ''},
+                },
+                'ai_score': '88.50',
+                'winner': 'Blue Singlet Wrestler',
+                'summary': 'Coach-corrected match summary.',
+                'overall_score': '90.00',
             },
             format='json',
         )
@@ -239,20 +251,54 @@ class CoachVideoReviewTests(APITestCase):
             patch_res.data['data']['coaching_prescription'],
             'Focus on level change next time.',
         )
+        self.assertEqual(patch_res.data['data']['ai_score'], '88.50')
+        self.assertEqual(patch_res.data['data']['winner'], 'Blue Singlet Wrestler')
+        self.assertEqual(patch_res.data['data']['summary'], 'Coach-corrected match summary.')
+        self.assertEqual(patch_res.data['data']['overall_score'], '90.00')
+        self.assertEqual(
+            patch_res.data['data']['match_analysis']['winner'],
+            'Blue Singlet Wrestler',
+        )
         self.assertNotIn('coach_comment', patch_res.data['data'])
         self.assertIsNotNone(patch_res.data['data']['coach_edited_at'])
 
-    def test_coach_edit_and_delete_frame_comment(self, _mock_gemini, _mock_capture):
+        frame = AnalysisMovement.objects.get(id=frame_id)
+        self.assertEqual(frame.phase, 'Edited Phase Name')
+        self.assertEqual(frame.movement_name, 'Edited Phase Name')
+        self.assertEqual(frame.ai_suggestion, 'Focus on level change next time.')
+        self.assertEqual(frame.visual_description, 'Updated description from coach.')
+        self.assertEqual(frame.ai_score, Decimal('88.50'))
+        self.assertEqual(frame.technical_evaluation['wrestler_blue']['faults'], ['Head down'])
+        self.assertIsNotNone(frame.coach_edited_at)
+
+        analysis = VideoAnalysis.objects.get(video_id=video_id)
+        self.assertEqual(analysis.summary, 'Coach-corrected match summary.')
+        self.assertEqual(analysis.overall_score, Decimal('90.00'))
+        self.assertEqual(analysis.match_analysis.get('winner'), 'Blue Singlet Wrestler')
+        self.assertEqual(analysis.match_analysis.get('summary'), 'Coach-corrected match summary.')
+
+        # Detail GET reflects the same DB values for the coach.
+        detail2 = self.client.get(reverse('video-detail', kwargs={'video_id': video_id}))
+        analysis_json = detail2.data['data']['analysis']
+        self.assertEqual(analysis_json['match_analysis']['winner'], 'Blue Singlet Wrestler')
+        self.assertEqual(analysis_json['summary'], 'Coach-corrected match summary.')
+        self.assertEqual(analysis_json['overall_score'], '90.00')
+        frame_json = next(f for f in analysis_json['frames'] if f['id'] == frame_id)
+        self.assertEqual(frame_json['phase'], 'Edited Phase Name')
+        self.assertEqual(frame_json['ai_score'], '88.50')
+        self.assertEqual(frame_json['coaching_prescription'], 'Focus on level change next time.')
+
+    def test_coach_frame_edit_permissions_and_clear_comment(self, _mock_gemini, _mock_capture):
         video_id = self._upload('Comment Only')
         self._auth(self.coach)
         detail = self.client.get(reverse('video-detail', kwargs={'video_id': video_id}))
         frame_id = detail.data['data']['analysis']['frames'][0]['id']
-        comment_url = reverse(
-            'coach-frame-comment', kwargs={'video_id': video_id, 'frame_id': frame_id}
+        edit_url = reverse(
+            'coach-frame-update', kwargs={'video_id': video_id, 'frame_id': frame_id}
         )
 
         edit = self.client.patch(
-            comment_url,
+            edit_url,
             {'coaching_prescription': 'Keep hips down.'},
             format='json',
         )
@@ -260,20 +306,24 @@ class CoachVideoReviewTests(APITestCase):
         self.assertEqual(edit.data['data']['coaching_prescription'], 'Keep hips down.')
         self.assertIsNotNone(edit.data['data']['coach_edited_at'])
 
-        cleared = self.client.delete(comment_url)
+        cleared = self.client.patch(
+            edit_url,
+            {'coaching_prescription': ''},
+            format='json',
+        )
         self.assertEqual(cleared.status_code, status.HTTP_200_OK)
         self.assertEqual(cleared.data['data']['coaching_prescription'], '')
         self.assertIsNotNone(cleared.data['data']['coach_edited_at'])
 
         self._auth(self.student)
         student_res = self.client.patch(
-            comment_url, {'coaching_prescription': 'Nope'}, format='json'
+            edit_url, {'coaching_prescription': 'Nope'}, format='json'
         )
         self.assertEqual(student_res.status_code, status.HTTP_403_FORBIDDEN)
 
         self._auth(self.other_coach)
         other = self.client.patch(
-            comment_url, {'coaching_prescription': 'Nope'}, format='json'
+            edit_url, {'coaching_prescription': 'Nope'}, format='json'
         )
         self.assertEqual(other.status_code, status.HTTP_404_NOT_FOUND)
 
@@ -284,8 +334,6 @@ class CoachVideoReviewTests(APITestCase):
             format='json',
         )
         locked = self.client.patch(
-            comment_url, {'coaching_prescription': 'Too late'}, format='json'
+            edit_url, {'coaching_prescription': 'Too late'}, format='json'
         )
         self.assertEqual(locked.status_code, status.HTTP_400_BAD_REQUEST)
-        locked_del = self.client.delete(comment_url)
-        self.assertEqual(locked_del.status_code, status.HTTP_400_BAD_REQUEST)
