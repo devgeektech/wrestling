@@ -1,4 +1,5 @@
-# Point visionquestsync.com nginx at Django/Gunicorn (Option A).
+# Apply visionquestsync.com nginx → Django/Gunicorn proxy.
+# Landing/privacy are Django templates (templates/marketing/). No static site.
 # Does not replace API nginx. Usage (from repo root):
 #   .\deploy\deploy-marketing-site.ps1
 
