@@ -220,9 +220,9 @@ Served by the **same Django app** as the API (nginx proxies `visionquestsync.com
 | :--- | :--- |
 | Landing | `https://visionquestsync.com/` |
 | Privacy Policy | `https://visionquestsync.com/privacy/` |
-| Terms & Conditions | `https://api.visionquestsync.com/terms/` |
+| Terms & Conditions | `https://visionquestsync.com/terms/` |
 
-`https://api.visionquestsync.com/privacy/` and API `/` redirect to the marketing host.
+API host `/`, `/privacy/`, and `/terms/` redirect to the marketing URLs above.
 
 ## 📡 API Endpoint Summary for Mobile Developers
 

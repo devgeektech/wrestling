@@ -10,10 +10,6 @@ def _is_api_host(request) -> bool:
     return _request_host(request).startswith("api.")
 
 
-class TermsOfServiceView(TemplateView):
-    template_name = "legal/terms.html"
-
-
 class LandingPageView(TemplateView):
     """Marketing home — canonical on visionquestsync.com."""
 
@@ -33,4 +29,15 @@ class PrivacyPolicyView(TemplateView):
     def dispatch(self, request, *args, **kwargs):
         if _is_api_host(request):
             return redirect("https://visionquestsync.com/privacy/", permanent=True)
+        return super().dispatch(request, *args, **kwargs)
+
+
+class TermsOfServiceView(TemplateView):
+    """Terms — canonical on visionquestsync.com/terms/."""
+
+    template_name = "marketing/terms.html"
+
+    def dispatch(self, request, *args, **kwargs):
+        if _is_api_host(request):
+            return redirect("https://visionquestsync.com/terms/", permanent=True)
         return super().dispatch(request, *args, **kwargs)
