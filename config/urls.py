@@ -6,11 +6,12 @@ from drf_spectacular.views import (
 )
 
 from common.media import serve_media
-from common.views import TermsOfServiceView
+from common.views import LandingPageView, PrivacyPolicyView, TermsOfServiceView
 
 urlpatterns = [
-    # Public legal pages (HTML — for mobile WebView / browser)
-    # Privacy lives on the marketing site: https://visionquestsync.com/privacy/
+    # Marketing + legal HTML (same Django app; marketing host proxies here)
+    path('', LandingPageView.as_view(), name='landing'),
+    path('privacy/', PrivacyPolicyView.as_view(), name='privacy'),
     path('terms/', TermsOfServiceView.as_view(), name='terms'),
 
     # API Version 1 routes (auth + profile live in accounts)

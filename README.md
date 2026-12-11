@@ -212,16 +212,17 @@ Interactive Swagger UI and OpenAPI 3 schema endpoints:
 
 ---
 
-## 📄 Legal pages (HTML)
+## 📄 Marketing & legal pages (Django HTML)
 
-Public pages for the mobile app (open in browser / WebView).
+Served by the **same Django app** as the API (nginx proxies `visionquestsync.com` to Gunicorn).
 
 | Page | URL |
 | :--- | :--- |
-| Terms & Conditions | `https://api.visionquestsync.com/terms/` |
+| Landing | `https://visionquestsync.com/` |
 | Privacy Policy | `https://visionquestsync.com/privacy/` |
+| Terms & Conditions | `https://api.visionquestsync.com/terms/` |
 
-`https://api.visionquestsync.com/privacy/` redirects to the marketing Privacy URL.
+`https://api.visionquestsync.com/privacy/` and API `/` redirect to the marketing host.
 
 ## 📡 API Endpoint Summary for Mobile Developers
 
