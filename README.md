@@ -214,12 +214,14 @@ Interactive Swagger UI and OpenAPI 3 schema endpoints:
 
 ## 📄 Legal pages (HTML)
 
-Public pages for the mobile app (open in browser / WebView). Dummy placeholder text for now.
+Public pages for the mobile app (open in browser / WebView).
 
 | Page | URL |
 | :--- | :--- |
 | Terms & Conditions | `https://api.visionquestsync.com/terms/` |
-| Privacy Policy | `https://api.visionquestsync.com/privacy/` |
+| Privacy Policy | `https://visionquestsync.com/privacy/` |
+
+`https://api.visionquestsync.com/privacy/` redirects to the marketing Privacy URL.
 
 ## 📡 API Endpoint Summary for Mobile Developers
 
